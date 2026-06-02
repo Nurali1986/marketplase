@@ -2,6 +2,12 @@ import React, { useState, useEffect, useCallback, createContext, useContext } fr
 
 const API = process.env.REACT_APP_API_URL || 'http://localhost:4000';
 
+// Format so'm
+const formatSum = (n) => {
+  if (!n && n !== 0) return '0';
+  return Number(n).toLocaleString('uz-UZ') + ' so\'m';
+};
+
 const api = {
   get: async (path, token) => {
     const res = await fetch(`${API}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
@@ -24,7 +30,6 @@ const api = {
 const AppCtx = createContext(null);
 const useApp = () => useContext(AppCtx);
 
-// Toast
 const Toast = ({ toasts, remove }) => (
   <div style={{ position: 'fixed', bottom: 24, right: 24, zIndex: 9999, display: 'flex', flexDirection: 'column', gap: 8 }}>
     {toasts.map(t => (
@@ -35,7 +40,6 @@ const Toast = ({ toasts, remove }) => (
   </div>
 );
 
-// Sidebar nav items
 const NAV = [
   { id: 'dashboard', icon: '📊', label: 'Dashboard' },
   { id: 'products', icon: '📦', label: 'Mahsulotlar' },
@@ -122,19 +126,19 @@ function Sidebar() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <div style={{ width: 36, height: 36, background: 'linear-gradient(135deg, #4f46e5, #7c3aed)', borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>🏪</div>
           <div>
-            <div style={{ fontWeight: 800, fontSize: 16, color: 'var(--accent)' }}>BOZOR</div>
+            <div style={{ fontWeight: 800, fontSize: 16, color: 'var(--accent)' }}>KANSTOVAR</div>
             <div style={{ fontSize: 11, color: 'var(--text2)', fontWeight: 500 }}>Sotuvchi Paneli</div>
           </div>
         </div>
       </div>
-      <div style={{ padding: '16px 12px' }}>
+      <div style={{ padding: '16px 12px', flex: 1 }}>
         {NAV.map(n => (
-          <button key={n.id} onClick={() => setPage(n.id)} style={{ width: '100%', textAlign: 'left', padding: '11px 14px', borderRadius: 12, background: page === n.id ? 'rgba(79,70,229,0.1)' : 'transparent', color: page === n.id ? 'var(--accent)' : 'var(--text2)', fontSize: 14, fontWeight: page === n.id ? 700 : 500, display: 'flex', alignItems: 'center', gap: 10, marginBottom: 2, transition: 'all 0.2s', border: page === n.id ? '1px solid rgba(79,70,229,0.2)' : '1px solid transparent' }} onMouseEnter={e => { if (page !== n.id) { e.currentTarget.style.background = 'var(--surface2)'; e.currentTarget.style.color = 'var(--text)'; }}} onMouseLeave={e => { if (page !== n.id) { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text2)'; }}}>
+          <button key={n.id} onClick={() => setPage(n.id)} style={{ width: '100%', textAlign: 'left', padding: '11px 14px', borderRadius: 12, background: page === n.id ? 'rgba(79,70,229,0.1)' : 'transparent', color: page === n.id ? 'var(--accent)' : 'var(--text2)', fontSize: 14, fontWeight: page === n.id ? 700 : 500, display: 'flex', alignItems: 'center', gap: 10, marginBottom: 2, transition: 'all 0.2s', border: page === n.id ? '1px solid rgba(79,70,229,0.2)' : '1px solid transparent' }} onMouseEnter={e => { if (page !== n.id) { e.currentTarget.style.background = 'var(--surface2)'; e.currentTarget.style.color = 'var(--text)'; } }} onMouseLeave={e => { if (page !== n.id) { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text2)'; } }}>
             <span style={{ fontSize: 18 }}>{n.icon}</span> {n.label}
           </button>
         ))}
       </div>
-      <div style={{ marginTop: 'auto', padding: '16px 12px', borderTop: '1px solid var(--border)' }}>
+      <div style={{ padding: '16px 12px', borderTop: '1px solid var(--border)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 14px', background: 'var(--surface2)', borderRadius: 12, marginBottom: 8 }}>
           <div style={{ width: 36, height: 36, background: 'linear-gradient(135deg, #4f46e5, #7c3aed)', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flexShrink: 0 }}>{user?.avatar}</div>
           <div style={{ overflow: 'hidden' }}>
@@ -159,10 +163,10 @@ function Dashboard() {
   }, [token]);
 
   const statCards = stats ? [
-    { label: 'Jami daromad', value: `$${stats.totalRevenue?.toFixed(0)}`, icon: '💰', color: '#4f46e5', bg: 'rgba(79,70,229,0.08)' },
+    { label: 'Jami daromad', value: formatSum(stats.totalRevenue), icon: '💰', color: '#4f46e5', bg: 'rgba(79,70,229,0.08)' },
     { label: 'Buyurtmalar', value: stats.totalOrders, icon: '🛍️', color: '#059669', bg: 'rgba(5,150,105,0.08)' },
     { label: 'Mahsulotlar', value: stats.totalProducts, icon: '📦', color: '#d97706', bg: 'rgba(217,119,6,0.08)' },
-    { label: 'Sotilgan', value: stats.totalSold, icon: '✅', color: '#7c3aed', bg: 'rgba(124,58,237,0.08)' },
+    { label: 'Sotilgan (dona)', value: stats.totalSold, icon: '✅', color: '#7c3aed', bg: 'rgba(124,58,237,0.08)' },
   ] : [];
 
   return (
@@ -177,36 +181,54 @@ function Dashboard() {
         </div>
       ) : (
         <>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 20, marginBottom: 32 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 20, marginBottom: 24 }}>
             {statCards.map(s => (
               <div key={s.label} className="fade-in" style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 18, padding: '24px 20px', transition: 'all 0.2s', boxShadow: 'var(--shadow2)' }} onMouseEnter={e => e.currentTarget.style.boxShadow = 'var(--shadow)'} onMouseLeave={e => e.currentTarget.style.boxShadow = 'var(--shadow2)'}>
                 <div style={{ width: 48, height: 48, background: s.bg, borderRadius: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 24, marginBottom: 14 }}>{s.icon}</div>
-                <div style={{ fontSize: 28, fontWeight: 800, color: s.color, marginBottom: 4 }}>{s.value}</div>
+                <div style={{ fontSize: 22, fontWeight: 800, color: s.color, marginBottom: 4 }}>{s.value}</div>
                 <div style={{ fontSize: 13, color: 'var(--text2)', fontWeight: 500 }}>{s.label}</div>
               </div>
             ))}
           </div>
-          {stats?.lowStock > 0 && (
-            <div style={{ background: 'rgba(217,119,6,0.08)', border: '1px solid rgba(217,119,6,0.2)', borderRadius: 14, padding: '16px 20px', marginBottom: 24, display: 'flex', alignItems: 'center', gap: 12 }}>
-              <span style={{ fontSize: 24 }}>⚠️</span>
-              <div><strong style={{ color: 'var(--accent4)' }}>{stats.lowStock} ta mahsulot</strong><span style={{ color: 'var(--text2)', marginLeft: 6 }}>zaxirasi kamligi haqida ogohlantirish (5 tadan kam)</span></div>
-            </div>
-          )}
+
+          {/* Alerts row */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 24 }}>
+            {stats?.lowStock > 0 && (
+              <div style={{ background: 'rgba(217,119,6,0.08)', border: '1px solid rgba(217,119,6,0.2)', borderRadius: 14, padding: '16px 20px', display: 'flex', alignItems: 'center', gap: 12 }}>
+                <span style={{ fontSize: 24 }}>⚠️</span>
+                <div><strong style={{ color: 'var(--accent4)' }}>{stats.lowStock} ta mahsulot</strong><span style={{ color: 'var(--text2)', marginLeft: 6 }}>zaxirasi kamligi (50 tadan kam)</span></div>
+              </div>
+            )}
+            {stats?.pendingTransfers > 0 && (
+              <div style={{ background: 'rgba(79,70,229,0.08)', border: '1px solid rgba(79,70,229,0.2)', borderRadius: 14, padding: '16px 20px', display: 'flex', alignItems: 'center', gap: 12 }}>
+                <span style={{ fontSize: 24 }}>🏦</span>
+                <div><strong style={{ color: 'var(--accent)' }}>{stats.pendingTransfers} ta pul ko'chirish</strong><span style={{ color: 'var(--text2)', marginLeft: 6 }}>to'lov kutilmoqda</span></div>
+              </div>
+            )}
+            {stats?.receiptsReceived > 0 && (
+              <div style={{ background: 'rgba(5,150,105,0.08)', border: '1px solid rgba(5,150,105,0.2)', borderRadius: 14, padding: '16px 20px', display: 'flex', alignItems: 'center', gap: 12 }}>
+                <span style={{ fontSize: 24 }}>📎</span>
+                <div><strong style={{ color: 'var(--accent3)' }}>{stats.receiptsReceived} ta chek</strong><span style={{ color: 'var(--text2)', marginLeft: 6 }}>tasdiqlash kutilmoqda</span></div>
+              </div>
+            )}
+          </div>
+
           <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 18, padding: 24, boxShadow: 'var(--shadow2)' }}>
             <h3 style={{ fontSize: 18, fontWeight: 700, marginBottom: 20 }}>📈 So'nggi buyurtmalar</h3>
-            {stats?.recentOrders?.length === 0 ? (
+            {!stats?.recentOrders?.length ? (
               <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text2)' }}>Hali buyurtma yo'q</div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {stats?.recentOrders?.map((o, i) => (
+                {stats.recentOrders.map((o, i) => (
                   <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', background: 'var(--surface2)', borderRadius: 12 }}>
-                    <span style={{ color: 'var(--text2)', fontSize: 14 }}>{o.date}</span>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <span style={{ width: 80, height: 8, background: 'var(--border)', borderRadius: 4, display: 'inline-block', overflow: 'hidden' }}>
-                        <span style={{ display: 'block', height: '100%', width: `${Math.min(100, (o.amount / 500) * 100)}%`, background: 'linear-gradient(90deg, #4f46e5, #7c3aed)', borderRadius: 4 }} />
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <span style={{ color: 'var(--text2)', fontSize: 13 }}>{o.date}</span>
+                      {o.contractNumber && <span style={{ fontSize: 12, color: 'var(--accent)', background: 'rgba(79,70,229,0.1)', padding: '2px 8px', borderRadius: 6 }}>{o.contractNumber}</span>}
+                      <span style={{ fontSize: 12, padding: '2px 8px', borderRadius: 6, background: o.paymentMethod === 'transfer' ? 'rgba(5,150,105,0.1)' : 'rgba(108,99,255,0.1)', color: o.paymentMethod === 'transfer' ? 'var(--accent3)' : 'var(--accent)' }}>
+                        {o.paymentMethod === 'transfer' ? '🏦 Ko\'chirma' : o.paymentMethod === 'click' ? '📱 Click' : '💳 Payme'}
                       </span>
-                      <span style={{ fontWeight: 700, color: 'var(--accent)', minWidth: 70, textAlign: 'right' }}>${o.amount?.toFixed(0)}</span>
                     </div>
+                    <span style={{ fontWeight: 700, color: 'var(--accent)', fontSize: 14 }}>{formatSum(o.amount)}</span>
                   </div>
                 ))}
               </div>
@@ -244,7 +266,7 @@ function ProductsPage() {
           <h1 style={{ fontSize: 30, fontWeight: 800, marginBottom: 4 }}>📦 Mahsulotlarim</h1>
           <p style={{ color: 'var(--text2)' }}>{products.length} ta mahsulot</p>
         </div>
-        <button onClick={() => setPage('add-product')} style={{ background: 'linear-gradient(135deg, var(--accent), #7c3aed)', border: 'none', color: 'white', padding: '12px 24px', borderRadius: 12, fontSize: 14, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8, boxShadow: '0 4px 16px rgba(79,70,229,0.3)', transition: 'all 0.2s' }} onMouseEnter={e => e.target.style.transform = 'translateY(-2px)'} onMouseLeave={e => e.target.style.transform = 'translateY(0)'}>
+        <button onClick={() => setPage('add-product')} style={{ background: 'linear-gradient(135deg, var(--accent), #7c3aed)', border: 'none', color: 'white', padding: '12px 24px', borderRadius: 12, fontSize: 14, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8, boxShadow: '0 4px 16px rgba(79,70,229,0.3)', transition: 'all 0.2s', cursor: 'pointer' }}>
           ➕ Mahsulot qo'shish
         </button>
       </div>
@@ -261,11 +283,11 @@ function ProductsPage() {
         </div>
       ) : (
         <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 20, overflow: 'hidden', boxShadow: 'var(--shadow2)' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '60px 1fr 120px 100px 80px 130px', padding: '12px 20px', background: 'var(--surface2)', borderBottom: '1px solid var(--border)', gap: 16 }}>
-            {['', 'Mahsulot', 'Narx', 'Zaxira', 'Sotilgan', 'Amallar'].map(h => <div key={h} style={{ fontSize: 12, fontWeight: 700, color: 'var(--text2)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{h}</div>)}
+          <div style={{ display: 'grid', gridTemplateColumns: '60px 1fr 140px 100px 100px 80px 140px', padding: '12px 20px', background: 'var(--surface2)', borderBottom: '1px solid var(--border)', gap: 16 }}>
+            {['', 'Mahsulot', 'Narx', 'Min.Buyurtma', 'Zaxira', 'Sotilgan', 'Amallar'].map(h => <div key={h} style={{ fontSize: 12, fontWeight: 700, color: 'var(--text2)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{h}</div>)}
           </div>
           {products.map((p, idx) => (
-            <div key={p.id} className="fade-in" style={{ display: 'grid', gridTemplateColumns: '60px 1fr 120px 100px 80px 130px', padding: '16px 20px', gap: 16, alignItems: 'center', borderBottom: idx < products.length - 1 ? '1px solid var(--border)' : 'none', transition: 'background 0.15s' }} onMouseEnter={e => e.currentTarget.style.background = 'var(--surface2)'} onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+            <div key={p.id} className="fade-in" style={{ display: 'grid', gridTemplateColumns: '60px 1fr 140px 100px 100px 80px 140px', padding: '16px 20px', gap: 16, alignItems: 'center', borderBottom: idx < products.length - 1 ? '1px solid var(--border)' : 'none', transition: 'background 0.15s' }} onMouseEnter={e => e.currentTarget.style.background = 'var(--surface2)'} onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
               <div style={{ fontSize: 32, textAlign: 'center' }}>{p.image}</div>
               <div>
                 <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>{p.name}</div>
@@ -275,18 +297,22 @@ function ProductsPage() {
                 </div>
               </div>
               <div>
-                <div style={{ fontWeight: 800, color: 'var(--accent)', fontSize: 16 }}>${p.price}</div>
-                {p.originalPrice && <div style={{ fontSize: 12, color: 'var(--text2)', textDecoration: 'line-through' }}>${p.originalPrice}</div>}
+                <div style={{ fontWeight: 800, color: 'var(--accent)', fontSize: 15 }}>{formatSum(p.price)}</div>
+                {p.originalPrice && <div style={{ fontSize: 12, color: 'var(--text2)', textDecoration: 'line-through' }}>{formatSum(p.originalPrice)}</div>}
               </div>
               <div>
-                <span style={{ fontWeight: 700, fontSize: 16, color: p.stock < 5 ? 'var(--accent2)' : p.stock < 10 ? 'var(--accent4)' : 'var(--accent3)' }}>{p.stock}</span>
+                <span style={{ fontWeight: 700, fontSize: 15, color: 'var(--accent3)' }}>{p.minOrder || 1}</span>
+                <span style={{ fontSize: 12, color: 'var(--text2)', marginLeft: 4 }}>dona</span>
+              </div>
+              <div>
+                <span style={{ fontWeight: 700, fontSize: 16, color: p.stock < 50 ? 'var(--accent2)' : p.stock < 100 ? 'var(--accent4)' : 'var(--accent3)' }}>{p.stock}</span>
                 <span style={{ fontSize: 12, color: 'var(--text2)', marginLeft: 4 }}>ta</span>
-                {p.stock < 5 && <div style={{ fontSize: 11, color: 'var(--accent2)', fontWeight: 600 }}>⚠️ Kam!</div>}
+                {p.stock < 50 && <div style={{ fontSize: 11, color: 'var(--accent2)', fontWeight: 600 }}>⚠️ Kam!</div>}
               </div>
               <div style={{ fontWeight: 700, fontSize: 15 }}>{p.sold}</div>
               <div style={{ display: 'flex', gap: 6 }}>
                 <button onClick={() => { setEditProduct(p); setPage('edit-product'); }} style={{ background: 'rgba(79,70,229,0.1)', border: 'none', color: 'var(--accent)', padding: '8px 12px', borderRadius: 10, fontSize: 13, fontWeight: 600, cursor: 'pointer', transition: 'all 0.2s' }} onMouseEnter={e => e.target.style.background = 'rgba(79,70,229,0.2)'} onMouseLeave={e => e.target.style.background = 'rgba(79,70,229,0.1)'}>✏️ Tahrir</button>
-                <button onClick={() => deleteProduct(p.id, p.name)} style={{ background: 'rgba(225,29,72,0.08)', border: 'none', color: 'var(--accent2)', padding: '8px 10px', borderRadius: 10, fontSize: 14, cursor: 'pointer', transition: 'all 0.2s' }} onMouseEnter={e => e.target.style.background = 'rgba(225,29,72,0.18)'} onMouseLeave={e => e.target.style.background = 'rgba(225,29,72,0.08)'}>🗑️</button>
+                <button onClick={() => deleteProduct(p.id, p.name)} style={{ background: 'rgba(225,29,72,0.08)', border: 'none', color: 'var(--accent2)', padding: '8px 10px', borderRadius: 10, fontSize: 14, cursor: 'pointer', transition: 'all 0.2s' }}>🗑️</button>
               </div>
             </div>
           ))}
@@ -300,20 +326,36 @@ function ProductsPage() {
 function ProductForm({ isEdit }) {
   const { token, toast, setPage, editProduct } = useApp();
   const [form, setForm] = useState(isEdit && editProduct ? {
-    name: editProduct.name, category: editProduct.category, price: editProduct.price, originalPrice: editProduct.originalPrice || '',
-    stock: editProduct.stock, image: editProduct.image, description: editProduct.description, tags: editProduct.tags?.join(', ')
-  } : { name: '', category: 'Electronics', price: '', originalPrice: '', stock: '', image: '📦', description: '', tags: '' });
+    name: editProduct.name,
+    category: editProduct.category,
+    price: editProduct.price,
+    originalPrice: editProduct.originalPrice || '',
+    stock: editProduct.stock,
+    image: editProduct.image,
+    description: editProduct.description,
+    tags: editProduct.tags?.join(', '),
+    minOrder: editProduct.minOrder || 1
+  } : { name: '', category: 'Daftarlar', price: '', originalPrice: '', stock: '', image: '📦', description: '', tags: '', minOrder: 1 });
   const [saving, setSaving] = useState(false);
 
-  const EMOJIS = ['📱', '💻', '🎧', '🖥️', '📷', '⌚', '🎮', '🖨️', '👔', '👗', '👟', '👜', '🏠', '🛋️', '🍳', '📚', '⚽', '🎸', '💄', '📟'];
+  const EMOJIS = ['📓', '✏️', '🖊️', '📁', '🗂️', '📎', '📌', '📄', '🖍️', '📐', '📏', '✂️', '📦', '🔍', '💼', '📋', '🗃️', '📝', '🖨️', '🖥️'];
+  const CATEGORIES = ['Daftarlar', 'Qalamlar', 'Ruchkalar', 'Papkalar', 'Flomaster', 'Yopishqoqlar', 'Qog\'oz', 'Stikerlar', 'Ofis jihozlari', 'Boshqa'];
 
   const submit = async () => {
     if (!form.name || !form.price || !form.stock) { toast('Majburiy maydonlarni to\'ldiring', 'error'); return; }
+    if (!form.minOrder || Number(form.minOrder) < 1) { toast('Minimal buyurtma kamida 1 bo\'lishi kerak', 'error'); return; }
     setSaving(true);
-    const payload = { ...form, price: Number(form.price), originalPrice: form.originalPrice ? Number(form.originalPrice) : undefined, stock: Number(form.stock), tags: form.tags ? form.tags.split(',').map(t => t.trim()) : [] };
+    const payload = {
+      ...form,
+      price: Number(form.price),
+      originalPrice: form.originalPrice ? Number(form.originalPrice) : undefined,
+      stock: Number(form.stock),
+      minOrder: Number(form.minOrder),
+      tags: form.tags ? form.tags.split(',').map(t => t.trim()) : []
+    };
     if (isEdit) {
       await api.put(`/api/products/${editProduct.id}`, payload, token);
-      toast('Mahsulot yangilandi!');
+      toast('Mahsulot yangilandi! ✅');
     } else {
       await api.post('/api/products', payload, token);
       toast('Mahsulot qo\'shildi! 🎉');
@@ -326,19 +368,19 @@ function ProductForm({ isEdit }) {
     <div>
       <label style={{ fontSize: 13, fontWeight: 700, color: 'var(--text2)', display: 'block', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{label} {!opts.optional && <span style={{ color: 'var(--accent2)' }}>*</span>}</label>
       {opts.textarea ? (
-        <textarea value={form[key]} onChange={e => setForm(f => ({...f, [key]: e.target.value}))} placeholder={opts.placeholder} rows={4} style={{ width: '100%', background: 'var(--surface2)', border: '1px solid var(--border)', color: 'var(--text)', padding: '12px 16px', borderRadius: 12, fontSize: 14, outline: 'none', resize: 'vertical', lineHeight: 1.6 }} onFocus={e => e.target.style.borderColor = 'var(--accent)'} onBlur={e => e.target.style.borderColor = 'var(--border)'} />
+        <textarea value={form[key]} onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))} placeholder={opts.placeholder} rows={4} style={{ width: '100%', background: 'var(--surface2)', border: '1px solid var(--border)', color: 'var(--text)', padding: '12px 16px', borderRadius: 12, fontSize: 14, outline: 'none', resize: 'vertical', lineHeight: 1.6 }} onFocus={e => e.target.style.borderColor = 'var(--accent)'} onBlur={e => e.target.style.borderColor = 'var(--border)'} />
       ) : opts.select ? (
-        <select value={form[key]} onChange={e => setForm(f => ({...f, [key]: e.target.value}))} style={{ width: '100%', background: 'var(--surface2)', border: '1px solid var(--border)', color: 'var(--text)', padding: '12px 16px', borderRadius: 12, fontSize: 14, outline: 'none', cursor: 'pointer' }}>
+        <select value={form[key]} onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))} style={{ width: '100%', background: 'var(--surface2)', border: '1px solid var(--border)', color: 'var(--text)', padding: '12px 16px', borderRadius: 12, fontSize: 14, outline: 'none', cursor: 'pointer' }}>
           {opts.select.map(o => <option key={o} value={o}>{o}</option>)}
         </select>
       ) : (
-        <input value={form[key]} onChange={e => setForm(f => ({...f, [key]: e.target.value}))} type={opts.type || 'text'} placeholder={opts.placeholder} style={{ width: '100%', background: 'var(--surface2)', border: '1px solid var(--border)', color: 'var(--text)', padding: '12px 16px', borderRadius: 12, fontSize: 14, outline: 'none' }} onFocus={e => e.target.style.borderColor = 'var(--accent)'} onBlur={e => e.target.style.borderColor = 'var(--border)'} />
+        <input value={form[key]} onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))} type={opts.type || 'text'} placeholder={opts.placeholder} style={{ width: '100%', background: 'var(--surface2)', border: '1px solid var(--border)', color: 'var(--text)', padding: '12px 16px', borderRadius: 12, fontSize: 14, outline: 'none' }} onFocus={e => e.target.style.borderColor = 'var(--accent)'} onBlur={e => e.target.style.borderColor = 'var(--border)'} />
       )}
     </div>
   );
 
   return (
-    <div style={{ padding: '32px', maxWidth: 740 }}>
+    <div style={{ padding: '32px', maxWidth: 760 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 32 }}>
         <button onClick={() => setPage('products')} style={{ background: 'var(--surface2)', border: '1px solid var(--border)', color: 'var(--text2)', width: 40, height: 40, borderRadius: 10, fontSize: 18, cursor: 'pointer' }}>←</button>
         <div>
@@ -352,22 +394,41 @@ function ProductForm({ isEdit }) {
           <label style={{ fontSize: 13, fontWeight: 700, color: 'var(--text2)', display: 'block', marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Mahsulot ikonkasi</label>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {EMOJIS.map(e => (
-              <button key={e} onClick={() => setForm(f => ({...f, image: e}))} style={{ width: 44, height: 44, fontSize: 24, background: form.image === e ? 'rgba(79,70,229,0.15)' : 'var(--surface2)', border: form.image === e ? '2px solid var(--accent)' : '2px solid transparent', borderRadius: 10, cursor: 'pointer', transition: 'all 0.15s' }}>{e}</button>
+              <button key={e} onClick={() => setForm(f => ({ ...f, image: e }))} style={{ width: 44, height: 44, fontSize: 24, background: form.image === e ? 'rgba(79,70,229,0.15)' : 'var(--surface2)', border: form.image === e ? '2px solid var(--accent)' : '2px solid transparent', borderRadius: 10, cursor: 'pointer', transition: 'all 0.15s' }}>{e}</button>
             ))}
-          </div>
-          <div style={{ marginTop: 12, padding: '12px 16px', background: 'var(--surface2)', borderRadius: 12, display: 'flex', alignItems: 'center', gap: 12 }}>
-            <span style={{ fontSize: 48 }}>{form.image}</span>
-            <span style={{ color: 'var(--text2)', fontSize: 14 }}>Tanlangan ikonka</span>
           </div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
-          <div style={{ gridColumn: '1 / -1' }}>{field('Mahsulot nomi', 'name', { placeholder: 'Masalan: iPhone 15 Pro' })}</div>
-          {field('Kategoriya', 'category', { select: ['Electronics', 'Fashion', 'Home', 'Sports', 'Beauty', 'Books', 'Other'] })}
-          {field('Zaxira (dona)', 'stock', { type: 'number', placeholder: '100' })}
-          {field('Narx ($)', 'price', { type: 'number', placeholder: '99.99' })}
-          {field('Asl narx ($)', 'originalPrice', { type: 'number', placeholder: '129.99', optional: true })}
+          <div style={{ gridColumn: '1 / -1' }}>{field('Mahsulot nomi', 'name', { placeholder: 'Masalan: Daftar A4 (96 varaq)' })}</div>
+          {field('Kategoriya', 'category', { select: CATEGORIES })}
+          {field('Zaxira (dona)', 'stock', { type: 'number', placeholder: '1000' })}
+          {field('Narx (so\'m)', 'price', { type: 'number', placeholder: '8500' })}
+          {field('Asl narx (so\'m)', 'originalPrice', { type: 'number', placeholder: '10000', optional: true })}
+
+          {/* Minimal buyurtma */}
+          <div style={{ gridColumn: '1 / -1' }}>
+            <label style={{ fontSize: 13, fontWeight: 700, color: 'var(--text2)', display: 'block', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+              Minimal buyurtma (dona) <span style={{ color: 'var(--accent2)' }}>*</span>
+            </label>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <input
+                value={form.minOrder}
+                onChange={e => setForm(f => ({ ...f, minOrder: e.target.value }))}
+                type="number"
+                min="1"
+                placeholder="10"
+                style={{ width: 160, background: 'var(--surface2)', border: '1px solid var(--border)', color: 'var(--text)', padding: '12px 16px', borderRadius: 12, fontSize: 14, outline: 'none' }}
+                onFocus={e => e.target.style.borderColor = 'var(--accent)'}
+                onBlur={e => e.target.style.borderColor = 'var(--border)'}
+              />
+              <div style={{ background: 'rgba(79,70,229,0.08)', border: '1px solid rgba(79,70,229,0.15)', borderRadius: 10, padding: '10px 16px', fontSize: 13, color: 'var(--text2)' }}>
+                📦 Mijoz kamida <strong style={{ color: 'var(--accent)' }}>{form.minOrder || 1} dona</strong> buyurishi kerak bo'ladi
+              </div>
+            </div>
+          </div>
+
           <div style={{ gridColumn: '1 / -1' }}>{field('Tavsif', 'description', { textarea: true, placeholder: 'Mahsulot haqida batafsil ma\'lumot...' })}</div>
-          <div style={{ gridColumn: '1 / -1' }}>{field('Teglar', 'tags', { placeholder: 'apple, smartphone, premium', optional: true })}</div>
+          <div style={{ gridColumn: '1 / -1' }}>{field('Teglar', 'tags', { placeholder: 'daftar, a4, chiziqli', optional: true })}</div>
         </div>
         <div style={{ marginTop: 28, display: 'flex', gap: 12, justifyContent: 'flex-end' }}>
           <button onClick={() => setPage('products')} style={{ background: 'var(--surface2)', border: '1px solid var(--border)', color: 'var(--text2)', padding: '13px 28px', borderRadius: 12, fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>Bekor qilish</button>
@@ -386,6 +447,7 @@ function OrdersPage() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('all');
+  const [viewReceipt, setViewReceipt] = useState(null);
 
   const load = useCallback(() => {
     api.get('/api/orders', token).then(data => { setOrders(Array.isArray(data) ? data : []); setLoading(false); });
@@ -399,8 +461,23 @@ function OrdersPage() {
     load();
   };
 
-  const statusColors = { pending: { bg: 'rgba(217,119,6,0.1)', color: '#d97706', label: '⏳ Kutilmoqda' }, processing: { bg: 'rgba(79,70,229,0.1)', color: 'var(--accent)', label: '🔄 Jarayonda' }, shipped: { bg: 'rgba(5,150,105,0.1)', color: 'var(--accent3)', label: '🚚 Yuborildi' }, delivered: { bg: 'rgba(5,150,105,0.1)', color: 'var(--accent3)', label: '✅ Yetkazildi' }, cancelled: { bg: 'rgba(225,29,72,0.1)', color: 'var(--accent2)', label: '❌ Bekor' } };
-  const filtered = filter === 'all' ? orders : orders.filter(o => o.status === filter);
+  const statusColors = {
+    pending: { bg: 'rgba(217,119,6,0.1)', color: '#d97706', label: '⏳ Kutilmoqda' },
+    awaiting_payment: { bg: 'rgba(79,70,229,0.1)', color: 'var(--accent)', label: '🏦 To\'lov kutilmoqda' },
+    awaiting_confirmation: { bg: 'rgba(124,58,237,0.1)', color: '#7c3aed', label: '📎 Chek tekshirilmoqda' },
+    processing: { bg: 'rgba(79,70,229,0.1)', color: 'var(--accent)', label: '🔄 Jarayonda' },
+    shipped: { bg: 'rgba(5,150,105,0.1)', color: 'var(--accent3)', label: '🚚 Yuborildi' },
+    delivered: { bg: 'rgba(5,150,105,0.1)', color: 'var(--accent3)', label: '✅ Yetkazildi' },
+    cancelled: { bg: 'rgba(225,29,72,0.1)', color: 'var(--accent2)', label: '❌ Bekor' }
+  };
+
+  const paymentLabels = {
+    payme: { label: '💳 Payme', color: '#00a8e8' },
+    click: { label: '📱 Click', color: '#f7941d' },
+    transfer: { label: '🏦 Pul ko\'chirma', color: '#059669' }
+  };
+
+  const filtered = filter === 'all' ? orders : filter === 'transfer' ? orders.filter(o => o.paymentMethod === 'transfer') : orders.filter(o => o.status === filter);
 
   return (
     <div style={{ padding: '32px' }}>
@@ -409,12 +486,13 @@ function OrdersPage() {
         <p style={{ color: 'var(--text2)' }}>{orders.length} ta buyurtma</p>
       </div>
       <div style={{ display: 'flex', gap: 8, marginBottom: 24, flexWrap: 'wrap' }}>
-        {['all', 'pending', 'processing', 'shipped', 'delivered'].map(s => (
-          <button key={s} onClick={() => setFilter(s)} style={{ padding: '8px 18px', borderRadius: 20, fontSize: 13, fontWeight: 600, cursor: 'pointer', background: filter === s ? 'var(--accent)' : 'var(--surface)', border: filter === s ? 'none' : '1px solid var(--border)', color: filter === s ? 'white' : 'var(--text2)', transition: 'all 0.2s' }}>
-            {s === 'all' ? '📋 Barchasi' : statusColors[s]?.label}
+        {[['all', '📋 Barchasi'], ['pending', '⏳ Kutilmoqda'], ['awaiting_payment', '🏦 To\'lov kutiladi'], ['awaiting_confirmation', '📎 Chek keldi'], ['processing', '🔄 Jarayonda'], ['shipped', '🚚 Yuborildi'], ['transfer', '💸 Ko\'chirma']].map(([s, label]) => (
+          <button key={s} onClick={() => setFilter(s)} style={{ padding: '8px 16px', borderRadius: 20, fontSize: 13, fontWeight: 600, cursor: 'pointer', background: filter === s ? 'var(--accent)' : 'var(--surface)', border: filter === s ? 'none' : '1px solid var(--border)', color: filter === s ? 'white' : 'var(--text2)', transition: 'all 0.2s' }}>
+            {label}
           </button>
         ))}
       </div>
+
       {loading ? <div className="skeleton" style={{ height: 200, borderRadius: 16 }} /> :
         filtered.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '80px', background: 'var(--surface)', borderRadius: 20, border: '1px solid var(--border)', color: 'var(--text2)' }}>
@@ -425,27 +503,65 @@ function OrdersPage() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             {filtered.map(o => {
               const sc = statusColors[o.status] || statusColors.pending;
+              const pm = paymentLabels[o.paymentMethod] || paymentLabels.payme;
               const subtotal = o.items?.reduce((s, i) => s + i.price * i.quantity, 0) || 0;
               return (
                 <div key={o.id} className="fade-in" style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 18, padding: '22px', boxShadow: 'var(--shadow2)', transition: 'box-shadow 0.2s' }} onMouseEnter={e => e.currentTarget.style.boxShadow = 'var(--shadow)'} onMouseLeave={e => e.currentTarget.style.boxShadow = 'var(--shadow2)'}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
                     <div>
-                      <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 4 }}>#{o.id.slice(0,8)}</div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
+                        <span style={{ fontWeight: 800, fontSize: 16 }}>#{o.id.slice(0, 8)}</span>
+                        {o.contractNumber && <span style={{ fontSize: 12, background: 'rgba(79,70,229,0.1)', color: 'var(--accent)', padding: '3px 10px', borderRadius: 8, fontWeight: 700 }}>📋 {o.contractNumber}</span>}
+                        <span style={{ fontSize: 12, background: `${pm.color}20`, color: pm.color, padding: '3px 10px', borderRadius: 8, fontWeight: 700 }}>{pm.label}</span>
+                      </div>
                       <div style={{ fontSize: 13, color: 'var(--text2)' }}>{new Date(o.createdAt).toLocaleString('uz-UZ')}</div>
+                      {o.buyerName && <div style={{ fontSize: 13, color: 'var(--text2)', marginTop: 2 }}>👤 {o.buyerName} {o.buyerCompany && `(${o.buyerCompany})`}</div>}
+                      {o.buyerPhone && <div style={{ fontSize: 13, color: 'var(--text2)' }}>📞 {o.buyerPhone}</div>}
                       {o.address && <div style={{ fontSize: 13, color: 'var(--text2)', marginTop: 2 }}>📍 {o.address}</div>}
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                       <span style={{ background: sc.bg, color: sc.color, padding: '7px 16px', borderRadius: 20, fontSize: 13, fontWeight: 700 }}>{sc.label}</span>
-                      <span style={{ fontWeight: 800, fontSize: 18, color: 'var(--accent)' }}>${subtotal.toFixed(2)}</span>
+                      <div style={{ textAlign: 'right' }}>
+                        <div style={{ fontWeight: 800, fontSize: 17, color: 'var(--accent)' }}>{formatSum(subtotal)}</div>
+                        {o.deliveryFee > 0 && <div style={{ fontSize: 12, color: 'var(--text2)' }}>+ {formatSum(o.deliveryFee)} yetkazish</div>}
+                      </div>
                     </div>
                   </div>
+
                   <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
                     {o.items?.map(item => (
                       <div key={item.productId} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'var(--surface2)', padding: '7px 12px', borderRadius: 10, fontSize: 13 }}>
-                        <span>{item.image}</span><span style={{ fontWeight: 600 }}>{item.name}</span><span style={{ color: 'var(--text2)' }}>×{item.quantity}</span>
+                        <span>{item.image}</span>
+                        <span style={{ fontWeight: 600 }}>{item.name}</span>
+                        <span style={{ color: 'var(--text2)' }}>×{item.quantity} dona</span>
+                        <span style={{ color: 'var(--accent)', fontWeight: 700 }}>{formatSum(item.price * item.quantity)}</span>
                       </div>
                     ))}
                   </div>
+
+                  {/* Transfer receipt */}
+                  {o.paymentMethod === 'transfer' && (
+                    <div style={{ background: o.transferReceipt ? 'rgba(5,150,105,0.05)' : 'rgba(217,119,6,0.05)', border: `1px solid ${o.transferReceipt ? 'rgba(5,150,105,0.2)' : 'rgba(217,119,6,0.2)'}`, borderRadius: 12, padding: '12px 16px', marginBottom: 16 }}>
+                      {o.transferReceipt ? (
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <span style={{ fontSize: 20 }}>📎</span>
+                            <div>
+                              <div style={{ fontWeight: 700, color: 'var(--accent3)', fontSize: 14 }}>To'lov cheki yuklangan</div>
+                              <div style={{ fontSize: 12, color: 'var(--text2)' }}>{o.transferReceipt.fileName} • {new Date(o.transferReceipt.uploadedAt).toLocaleString('uz-UZ')}</div>
+                            </div>
+                          </div>
+                          <button onClick={() => setViewReceipt(o.transferReceipt)} style={{ background: 'var(--accent3)', border: 'none', color: 'white', padding: '8px 16px', borderRadius: 10, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>Ko'rish</button>
+                        </div>
+                      ) : (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <span style={{ fontSize: 20 }}>⏳</span>
+                          <div style={{ fontWeight: 600, color: '#d97706', fontSize: 14 }}>Mijoz to'lov chekini hali yuklamagan</div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <span style={{ fontSize: 13, color: 'var(--text2)', alignSelf: 'center', marginRight: 4, fontWeight: 600 }}>Status:</span>
                     {['pending', 'processing', 'shipped', 'delivered'].map(s => (
@@ -460,6 +576,27 @@ function OrdersPage() {
           </div>
         )
       }
+
+      {/* Receipt Modal */}
+      {viewReceipt && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.8)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }} onClick={() => setViewReceipt(null)}>
+          <div style={{ background: 'var(--surface)', borderRadius: 20, padding: 24, maxWidth: 600, width: '100%', maxHeight: '80vh', overflow: 'auto' }} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <h3 style={{ fontSize: 20, fontWeight: 700 }}>📎 To'lov cheki</h3>
+              <button onClick={() => setViewReceipt(null)} style={{ background: 'var(--surface2)', border: 'none', color: 'var(--text)', width: 36, height: 36, borderRadius: 10, fontSize: 18, cursor: 'pointer' }}>✕</button>
+            </div>
+            <div style={{ fontSize: 13, color: 'var(--text2)', marginBottom: 12 }}>Fayl: {viewReceipt.fileName}</div>
+            {viewReceipt.data && viewReceipt.data.startsWith('data:image') ? (
+              <img src={viewReceipt.data} alt="To'lov cheki" style={{ width: '100%', borderRadius: 12, border: '1px solid var(--border)' }} />
+            ) : (
+              <div style={{ background: 'var(--surface2)', padding: 20, borderRadius: 12, textAlign: 'center', color: 'var(--text2)' }}>
+                <div style={{ fontSize: 48, marginBottom: 8 }}>📄</div>
+                <div>PDF yoki boshqa fayl formati</div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -495,7 +632,7 @@ function ProfilePage() {
 
 // =================== LOGIN ===================
 function SellerLogin() {
-  const { login, setPage } = useApp();
+  const { login } = useApp();
   const [form, setForm] = useState({ email: '', password: '' });
   const [loading, setLoading] = useState(false);
   const [mode, setMode] = useState('login');
@@ -516,31 +653,30 @@ function SellerLogin() {
       <div style={{ width: '100%', maxWidth: 460 }}>
         <div style={{ textAlign: 'center', marginBottom: 36 }}>
           <div style={{ width: 72, height: 72, background: 'linear-gradient(135deg, #4f46e5, #7c3aed)', borderRadius: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 36, margin: '0 auto 16px' }}>🏪</div>
-          <h1 style={{ fontSize: 32, fontWeight: 800, background: 'linear-gradient(135deg, #4f46e5, #7c3aed)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>Sotuvchi Paneli</h1>
-          <p style={{ color: 'var(--text2)', marginTop: 6 }}>Do'koningizni boshqaring</p>
+          <h1 style={{ fontSize: 32, fontWeight: 800, background: 'linear-gradient(135deg, #4f46e5, #7c3aed)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>Kanstovar</h1>
+          <p style={{ color: '#6b7280', marginTop: 6 }}>Sotuvchi boshqaruv paneli</p>
         </div>
         <div style={{ background: 'white', borderRadius: 24, padding: '40px', boxShadow: '0 8px 40px rgba(79,70,229,0.1)', border: '1px solid rgba(79,70,229,0.1)' }}>
-          <div style={{ display: 'flex', background: 'var(--surface2)', borderRadius: 12, padding: 4, marginBottom: 28 }}>
+          <div style={{ display: 'flex', background: '#f3f4f6', borderRadius: 12, padding: 4, marginBottom: 28 }}>
             {[['login', 'Kirish'], ['register', 'Ro\'yxat']].map(([m, l]) => (
-              <button key={m} onClick={() => { setMode(m); setError(''); }} style={{ flex: 1, padding: '10px', borderRadius: 10, fontSize: 14, fontWeight: 600, background: mode === m ? 'white' : 'transparent', color: mode === m ? 'var(--accent)' : 'var(--text2)', boxShadow: mode === m ? '0 2px 8px rgba(0,0,0,0.08)' : 'none', transition: 'all 0.2s' }}>{l}</button>
+              <button key={m} onClick={() => { setMode(m); setError(''); }} style={{ flex: 1, padding: '10px', borderRadius: 10, fontSize: 14, fontWeight: 600, background: mode === m ? 'white' : 'transparent', color: mode === m ? 'var(--accent)' : '#6b7280', boxShadow: mode === m ? '0 2px 8px rgba(0,0,0,0.08)' : 'none', transition: 'all 0.2s' }}>{l}</button>
             ))}
           </div>
-          {error && <div style={{ background: 'rgba(225,29,72,0.08)', border: '1px solid rgba(225,29,72,0.2)', color: 'var(--accent2)', padding: '11px 16px', borderRadius: 11, marginBottom: 18, fontSize: 14 }}>❌ {error}</div>}
+          {error && <div style={{ background: 'rgba(225,29,72,0.08)', border: '1px solid rgba(225,29,72,0.2)', color: '#dc2626', padding: '11px 16px', borderRadius: 11, marginBottom: 18, fontSize: 14 }}>❌ {error}</div>}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             {mode === 'register' && (
-              <input value={form.name || ''} onChange={e => setForm(f => ({...f, name: e.target.value}))} placeholder="Do'kon nomi" style={{ background: 'var(--surface2)', border: '1px solid var(--border)', color: 'var(--text)', padding: '13px 16px', borderRadius: 12, fontSize: 14, outline: 'none' }} onFocus={e => e.target.style.borderColor = 'var(--accent)'} onBlur={e => e.target.style.borderColor = 'var(--border)'} />
+              <input value={form.name || ''} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Do'kon nomi" style={{ background: '#f9fafb', border: '1px solid #e5e7eb', color: '#111', padding: '13px 16px', borderRadius: 12, fontSize: 14, outline: 'none' }} onFocus={e => e.target.style.borderColor = '#4f46e5'} onBlur={e => e.target.style.borderColor = '#e5e7eb'} />
             )}
-            <input value={form.email} onChange={e => setForm(f => ({...f, email: e.target.value}))} type="email" placeholder="Email manzil" style={{ background: 'var(--surface2)', border: '1px solid var(--border)', color: 'var(--text)', padding: '13px 16px', borderRadius: 12, fontSize: 14, outline: 'none' }} onFocus={e => e.target.style.borderColor = 'var(--accent)'} onBlur={e => e.target.style.borderColor = 'var(--border)'} />
-            <input value={form.password} onChange={e => setForm(f => ({...f, password: e.target.value}))} type="password" placeholder="Parol" style={{ background: 'var(--surface2)', border: '1px solid var(--border)', color: 'var(--text)', padding: '13px 16px', borderRadius: 12, fontSize: 14, outline: 'none' }} onFocus={e => e.target.style.borderColor = 'var(--accent)'} onBlur={e => e.target.style.borderColor = 'var(--border)'} onKeyDown={e => e.key === 'Enter' && submit()} />
+            <input value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} type="email" placeholder="Email manzil" style={{ background: '#f9fafb', border: '1px solid #e5e7eb', color: '#111', padding: '13px 16px', borderRadius: 12, fontSize: 14, outline: 'none' }} onFocus={e => e.target.style.borderColor = '#4f46e5'} onBlur={e => e.target.style.borderColor = '#e5e7eb'} />
+            <input value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} type="password" placeholder="Parol" style={{ background: '#f9fafb', border: '1px solid #e5e7eb', color: '#111', padding: '13px 16px', borderRadius: 12, fontSize: 14, outline: 'none' }} onFocus={e => e.target.style.borderColor = '#4f46e5'} onBlur={e => e.target.style.borderColor = '#e5e7eb'} onKeyDown={e => e.key === 'Enter' && submit()} />
             <button onClick={submit} disabled={loading} style={{ background: 'linear-gradient(135deg, #4f46e5, #7c3aed)', border: 'none', color: 'white', padding: '15px', borderRadius: 13, fontSize: 15, fontWeight: 700, cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.7 : 1, boxShadow: '0 4px 16px rgba(79,70,229,0.3)', transition: 'all 0.2s' }}>
               {loading ? '⏳ Kutingiz...' : mode === 'login' ? '→ Kirish' : '→ Ro\'yxatdan o\'tish'}
             </button>
           </div>
           {mode === 'login' && (
             <div style={{ background: 'rgba(79,70,229,0.05)', border: '1px solid rgba(79,70,229,0.15)', borderRadius: 12, padding: '13px 16px', marginTop: 20, fontSize: 13 }}>
-              <div style={{ fontWeight: 700, marginBottom: 6, color: 'var(--accent)' }}>Test hisoblar:</div>
-              <div style={{ color: 'var(--text2)' }}>📧 tech@shop.uz / 🔑 password123</div>
-              <div style={{ color: 'var(--text2)', marginTop: 3 }}>📧 fashion@house.uz / 🔑 password123</div>
+              <div style={{ fontWeight: 700, marginBottom: 6, color: '#4f46e5' }}>Test hisoblar:</div>
+              <div style={{ color: '#6b7280' }}>📧 seller@kanstovar.uz / 🔑 password123</div>
             </div>
           )}
         </div>
