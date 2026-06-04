@@ -1,4 +1,20 @@
 import React, { useState, useEffect, useCallback, createContext, useContext, useRef } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+
+// Fix Leaflet default marker icons
+delete L.Icon.Default.prototype._getIconUrl;
+L.Icon.Default.mergeOptions({
+  iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
+  iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
+  shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
+});
+
+// LocalStorage helpers
+const LS = {
+  get: (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } },
+  set: (key, val) => { try { localStorage.setItem(key, JSON.stringify(val)); } catch {} }
+};
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
@@ -746,15 +762,159 @@ function ProductDetailPage() {
   );
 }
 
+// =================== MAP MODAL ===================
+const TASHKENT_DISTRICTS = ["Chilonzor", "Yunusobod", "Mirobod", "Mirzo Ulug'bek", "Yashnobod", "Yakkasaroy", "Uchtepa", "Olmazor", "Shayxontohur", "Sergeli", "Bektemir", "Yangihayot"];
+
+function MapModal({ onClose, onSelect, initialAddress }) {
+  const mapRef = useRef(null);
+  const mapInstanceRef = useRef(null);
+  const markerRef = useRef(null);
+  const [district, setDistrict] = useState(initialAddress || '');
+  const [selectedCoords, setSelectedCoords] = useState(null);
+  const [searching, setSearching] = useState(false);
+  const [gpsLoading, setGpsLoading] = useState(false);
+
+  // Toshkent default center
+  const TASHKENT = [41.2995, 69.2401];
+
+  useEffect(() => {
+    if (mapInstanceRef.current) return;
+    const map = L.map(mapRef.current, { zoomControl: true }).setView(TASHKENT, 12);
+    mapInstanceRef.current = map;
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap',
+      maxZoom: 19
+    }).addTo(map);
+
+    map.on('click', async (e) => {
+      const { lat, lng } = e.latlng;
+      await resolveLocation(lat, lng);
+    });
+
+    return () => { map.remove(); mapInstanceRef.current = null; };
+  // eslint-disable-next-line
+  }, []);
+
+  const placeMarker = (lat, lng) => {
+    if (!mapInstanceRef.current) return;
+    if (markerRef.current) markerRef.current.remove();
+    markerRef.current = L.marker([lat, lng]).addTo(mapInstanceRef.current);
+    mapInstanceRef.current.setView([lat, lng], 14);
+  };
+
+  const resolveLocation = async (lat, lng) => {
+    placeMarker(lat, lng);
+    try {
+      const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&accept-language=uz`);
+      const data = await res.json();
+      const addr = data.display_name || '';
+      
+      // Check if it's in Tashkent
+      if (!addr.toLowerCase().includes('toshkent')) {
+        alert('Faqat Toshkent shahridan manzil tanlashingiz mumkin!');
+        return;
+      }
+
+      // Find matching district
+      const matched = TASHKENT_DISTRICTS.find(d => addr.toLowerCase().includes(d.toLowerCase()));
+      if (matched) {
+        setDistrict(matched);
+        setSelectedCoords({ lat, lng });
+      } else {
+        alert('Toshkent shahri tumanini aniqlab bo\'lmadi. Iltimos tuman markaziga yaqinroq joy tanlang.');
+      }
+    } catch {
+      alert('Manzilni aniqlashda xatolik yuz berdi.');
+    }
+  };
+
+  const doGPS = () => {
+    if (!navigator.geolocation) {
+      alert('Brauzeringiz GPS ni qollab-quvvatlamaydi');
+      return;
+    }
+    setGpsLoading(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        await resolveLocation(pos.coords.latitude, pos.coords.longitude);
+        setGpsLoading(false);
+      },
+      (err) => {
+        alert('Joylashuvni aniqlab bo\'lmadi: ' + err.message);
+        setGpsLoading(false);
+      }
+    );
+  };
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, zIndex: 2000, display: 'flex', flexDirection: 'column' }}>
+      <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.7)' }} onClick={onClose} />
+      <div style={{ position: 'relative', margin: 'auto', width: '90%', maxWidth: 720, background: 'var(--surface)', borderRadius: 20, overflow: 'hidden', boxShadow: '0 24px 80px rgba(0,0,0,0.5)', display: 'flex', flexDirection: 'column', maxHeight: '90vh' }}>
+        <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0 }}>
+          <span style={{ fontSize: 22 }}>🗺️</span>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontWeight: 800, fontSize: 16 }}>Manzilni belgilang (Faqat Toshkent)</div>
+            <div style={{ fontSize: 12, color: 'var(--text2)' }}>Xaritaga bosing yoki GPS dan foydalaning</div>
+          </div>
+          <button onClick={onClose} style={{ background: 'var(--surface2)', border: 'none', color: 'var(--text)', width: 34, height: 34, borderRadius: 10, fontSize: 16, cursor: 'pointer' }}>✕</button>
+        </div>
+
+        <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', display: 'flex', gap: 8, flexShrink: 0 }}>
+          <select
+            value={district}
+            onChange={e => setDistrict(e.target.value)}
+            style={{ flex: 1, background: 'var(--surface2)', border: '1px solid var(--border)', color: 'var(--text)', padding: '10px 14px', borderRadius: 10, fontSize: 13, outline: 'none', cursor: 'pointer' }}
+          >
+            <option value="">Tuman tanlang</option>
+            {TASHKENT_DISTRICTS.map(d => <option key={d} value={d}>{d}</option>)}
+          </select>
+          <button
+            onClick={doGPS}
+            disabled={gpsLoading}
+            style={{ background: 'linear-gradient(135deg, #22c55e, #16a34a)', border: 'none', color: 'white', padding: '10px 18px', borderRadius: 10, fontSize: 13, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}
+          >
+            {gpsLoading ? '⏳' : '📍 GPS orqali topish'}
+          </button>
+        </div>
+
+        <div ref={mapRef} style={{ flex: 1, minHeight: 380 }} />
+
+        <div style={{ padding: '14px 16px', borderTop: '1px solid var(--border)', flexShrink: 0 }}>
+          {district ? (
+            <div style={{ marginBottom: 10, background: 'rgba(108,99,255,0.08)', border: '1px solid rgba(108,99,255,0.2)', borderRadius: 10, padding: '10px 14px', fontSize: 13, color: 'var(--text2)' }}>
+              <span style={{ fontWeight: 600, color: 'var(--accent)' }}>📍 Tanlangan tuman:</span> {district}
+            </div>
+          ) : (
+            <div style={{ marginBottom: 10, fontSize: 13, color: 'var(--text2)', textAlign: 'center' }}>Xaritaga bosib manzil belgilang yoki tumanni tanlang</div>
+          )}
+          <button
+            onClick={() => onSelect(district, selectedCoords)}
+            disabled={!district}
+            style={{ width: '100%', background: 'linear-gradient(135deg, var(--accent), #9b59b6)', border: 'none', color: 'white', padding: '13px', borderRadius: 12, fontSize: 14, fontWeight: 700, cursor: 'pointer', opacity: (!district) ? 0.5 : 1 }}
+          >
+            ✅ Manzilni tasdiqlash
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // =================== CART PAGE ===================
 function CartPage() {
   const { token, toast, setPage, refreshCart, user } = useApp();
   const [cart, setCart] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [address, setAddress] = useState('');
-  const [phone, setPhone] = useState(user?.phone || '');
-  const [buyerName, setBuyerName] = useState(user?.name || '');
-  const [buyerCompany, setBuyerCompany] = useState(user?.company || '');
+  const [address, setAddress] = useState(() => LS.get('kanstovar_address') || '');
+  const [coords, setCoords] = useState(null);
+  const [showMap, setShowMap] = useState(false);
+  // Phone saved in localStorage
+  const [phone, setPhone] = useState(() => LS.get('kanstovar_phone') || user?.phone || '');
+  // First + last name separate
+  const [firstName, setFirstName] = useState(() => LS.get('kanstovar_firstName') || '');
+  const [lastName, setLastName] = useState(() => LS.get('kanstovar_lastName') || '');
+  const [buyerCompany, setBuyerCompany] = useState(() => LS.get('kanstovar_company') || user?.company || '');
   const [paymentMethod, setPaymentMethod] = useState('payme');
   const [ordering, setOrdering] = useState(false);
   const [minOrderErrors, setMinOrderErrors] = useState([]);
@@ -764,6 +924,15 @@ function CartPage() {
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const fileInputRef = useRef();
 
+  const buyerName = `${firstName} ${lastName}`.trim();
+
+  // Save phone & name to localStorage on change
+  const handlePhone = (v) => { setPhone(v); LS.set('kanstovar_phone', v); };
+  const handleFirstName = (v) => { setFirstName(v); LS.set('kanstovar_firstName', v); };
+  const handleLastName = (v) => { setLastName(v); LS.set('kanstovar_lastName', v); };
+  const handleCompany = (v) => { setBuyerCompany(v); LS.set('kanstovar_company', v); };
+  const handleAddress = (v) => { setAddress(v); LS.set('kanstovar_address', v); };
+
   const loadCart = useCallback(async () => {
     if (!token) { setLoading(false); return; }
     const data = await api.get('/api/cart', token);
@@ -772,7 +941,19 @@ function CartPage() {
   }, [token]);
 
   useEffect(() => { loadCart(); }, [loadCart]);
-  useEffect(() => { if (user) { setPhone(user.phone || ''); setBuyerName(user.name || ''); setBuyerCompany(user.company || ''); } }, [user]);
+  // Pre-fill from user profile if localStorage is empty
+  useEffect(() => {
+    if (user) {
+      if (!phone && user.phone) handlePhone(user.phone);
+      if (!firstName && user.name) {
+        const parts = user.name.split(' ');
+        handleFirstName(parts[0] || '');
+        handleLastName(parts.slice(1).join(' ') || '');
+      }
+      if (!buyerCompany && user.company) handleCompany(user.company);
+    }
+  // eslint-disable-next-line
+  }, [user]);
 
   const updateQty = async (itemId, qty, minOrder) => {
     const finalQty = Math.max(qty, minOrder || 1);
@@ -801,23 +982,23 @@ function CartPage() {
 
   const placeOrder = async () => {
     if (!validateMinOrders()) { toast('Minimal buyurtma miqdorini tekshiring', 'error'); return; }
-    if (!address.trim()) { toast('Manzilni kiriting', 'error'); return; }
+    if (!firstName.trim()) { toast('Ismingizni kiriting', 'error'); return; }
+    if (!lastName.trim()) { toast('Familiyangizni kiriting', 'error'); return; }
     if (!phone.trim()) { toast('Telefon raqamni kiriting', 'error'); return; }
+    if (!address.trim()) { toast('Manzilni kiriting yoki xaritada belgilang', 'error'); return; }
     setOrdering(true);
     const data = await api.post('/api/orders', {
-      address, paymentMethod, phone, buyerName, buyerCompany
+      address, coords, paymentMethod, phone, buyerName, buyerCompany
     }, token);
     if (data.error) { toast(data.error, 'error'); setOrdering(false); return; }
 
     setLastOrder(data);
 
     if (paymentMethod === 'transfer') {
-      // Generate and download contract PDF
       generateContractPDF(data, { name: buyerName, company: buyerCompany, phone, email: user?.email });
       toast('Shartnoma yuklab olindi! Imzolab, chekni yuboring 📋', 'success');
       setShowReceiptUpload(true);
     } else {
-      // Payme / Click - simulation
       toast('To\'lov tizimiga yo\'naltirilmoqda... 💳', 'info');
       setTimeout(() => {
         toast(`Buyurtma qabul qilindi! 3 kun ichida yetkazib beriladi 🎉`);
@@ -1019,15 +1200,90 @@ function CartPage() {
 
               {/* Buyer info */}
               <div style={{ marginBottom: 16 }}>
-                <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 10, color: 'var(--text2)' }}>👤 Xaridor ma'lumotlari</div>
-                {[
-                  [buyerName, setBuyerName, '👤 To\'liq ism *'],
-                  [phone, setPhone, '📞 Telefon raqam *'],
-                  [buyerCompany, setBuyerCompany, '🏢 Tashkilot (ixtiyoriy)'],
-                  [address, setAddress, '📍 Yetkazib berish manzili *']
-                ].map(([val, setter, placeholder]) => (
-                  <input key={placeholder} value={val} onChange={e => setter(e.target.value)} placeholder={placeholder} style={{ width: '100%', background: 'var(--surface2)', border: '1px solid var(--border)', color: 'var(--text)', padding: '10px 14px', borderRadius: 10, fontSize: 13, outline: 'none', marginBottom: 8 }} onFocus={e => e.target.style.borderColor = 'var(--accent)'} onBlur={e => e.target.style.borderColor = 'var(--border)'} />
-                ))}
+                <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 10, color: 'var(--text2)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span>👤</span> Xaridor ma'lumotlari
+                  {phone && <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--accent3)', background: 'rgba(34,197,94,0.1)', padding: '2px 8px', borderRadius: 20 }}>✓ Saqlangan</span>}
+                </div>
+
+                {/* Ism va Familiya — 2 ustun */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>
+                  <input
+                    value={firstName}
+                    onChange={e => handleFirstName(e.target.value)}
+                    placeholder="👤 Ism *"
+                    style={{ background: 'var(--surface2)', border: `1px solid ${!firstName ? 'var(--border)' : 'rgba(34,197,94,0.4)'}`, color: 'var(--text)', padding: '10px 12px', borderRadius: 10, fontSize: 13, outline: 'none', transition: 'border-color 0.2s' }}
+                    onFocus={e => e.target.style.borderColor = 'var(--accent)'}
+                    onBlur={e => e.target.style.borderColor = firstName ? 'rgba(34,197,94,0.4)' : 'var(--border)'}
+                  />
+                  <input
+                    value={lastName}
+                    onChange={e => handleLastName(e.target.value)}
+                    placeholder="👤 Familiya *"
+                    style={{ background: 'var(--surface2)', border: `1px solid ${!lastName ? 'var(--border)' : 'rgba(34,197,94,0.4)'}`, color: 'var(--text)', padding: '10px 12px', borderRadius: 10, fontSize: 13, outline: 'none', transition: 'border-color 0.2s' }}
+                    onFocus={e => e.target.style.borderColor = 'var(--accent)'}
+                    onBlur={e => e.target.style.borderColor = lastName ? 'rgba(34,197,94,0.4)' : 'var(--border)'}
+                  />
+                </div>
+
+                {/* Telefon — bir marta kiritiladi va saqlanadi */}
+                <div style={{ position: 'relative', marginBottom: 8 }}>
+                  <input
+                    value={phone}
+                    onChange={e => handlePhone(e.target.value)}
+                    placeholder="📞 Telefon raqam * (+998 90 123 45 67)"
+                    style={{ width: '100%', background: 'var(--surface2)', border: `1px solid ${phone ? 'rgba(34,197,94,0.4)' : 'var(--border)'}`, color: 'var(--text)', padding: '10px 14px', paddingRight: phone ? '80px' : '14px', borderRadius: 10, fontSize: 13, outline: 'none', boxSizing: 'border-box', transition: 'border-color 0.2s' }}
+                    onFocus={e => e.target.style.borderColor = 'var(--accent)'}
+                    onBlur={e => e.target.style.borderColor = phone ? 'rgba(34,197,94,0.4)' : 'var(--border)'}
+                  />
+                  {phone && (
+                    <span style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', fontSize: 11, color: 'var(--accent3)', fontWeight: 600, pointerEvents: 'none' }}>✓ Saqlandi</span>
+                  )}
+                </div>
+
+                {/* Tashkilot */}
+                <input
+                  value={buyerCompany}
+                  onChange={e => handleCompany(e.target.value)}
+                  placeholder="🏢 Tashkilot nomi (ixtiyoriy)"
+                  style={{ width: '100%', background: 'var(--surface2)', border: '1px solid var(--border)', color: 'var(--text)', padding: '10px 14px', borderRadius: 10, fontSize: 13, outline: 'none', marginBottom: 8, boxSizing: 'border-box' }}
+                  onFocus={e => e.target.style.borderColor = 'var(--accent)'}
+                  onBlur={e => e.target.style.borderColor = 'var(--border)'}
+                />
+
+                {/* Manzil + Xarita tugmasi */}
+                <div style={{ marginBottom: 4 }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'stretch' }}>
+                    <div style={{ position: 'relative', flex: 1 }}>
+                      <select
+                        value={address}
+                        onChange={e => handleAddress(e.target.value)}
+                        style={{ width: '100%', background: 'var(--surface2)', border: `1px solid ${address ? 'rgba(108,99,255,0.4)' : 'var(--border)'}`, color: 'var(--text)', padding: '10px 14px', borderRadius: 10, fontSize: 13, outline: 'none', boxSizing: 'border-box', transition: 'border-color 0.2s', cursor: 'pointer', appearance: 'none' }}
+                        onFocus={e => e.target.style.borderColor = 'var(--accent)'}
+                        onBlur={e => e.target.style.borderColor = address ? 'rgba(108,99,255,0.4)' : 'var(--border)'}
+                      >
+                        <option value="">📍 Toshkent shahri tumanini tanlang *</option>
+                        {TASHKENT_DISTRICTS.map(d => <option key={d} value={d}>{d}</option>)}
+                      </select>
+                      <div style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', color: 'var(--text2)' }}>▼</div>
+                    </div>
+                    <button
+                      onClick={() => setShowMap(true)}
+                      title="Xaritada yoki GPS orqali belgilash"
+                      style={{ flexShrink: 0, background: address ? 'linear-gradient(135deg, var(--accent), #9b59b6)' : 'var(--surface2)', border: `1px solid ${address ? 'transparent' : 'var(--border)'}`, color: address ? 'white' : 'var(--text2)', padding: '10px 14px', borderRadius: 10, fontSize: 18, cursor: 'pointer', transition: 'all 0.2s', display: 'flex', alignItems: 'center', gap: 4 }}
+                    >
+                      🗺️ GPS
+                    </button>
+                  </div>
+                  {address && coords && (
+                    <div style={{ fontSize: 11, color: 'var(--accent)', marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
+                      <span>📍</span>
+                      <span>Koordinatalar saqlandi: {coords.lat.toFixed(4)}, {coords.lng.toFixed(4)}</span>
+                    </div>
+                  )}
+                  {!address && (
+                    <div style={{ fontSize: 11, color: 'var(--text2)', marginTop: 4 }}>🗺️ Tugmani bosib xaritada manzil belgilang</div>
+                  )}
+                </div>
               </div>
 
               {/* Payment method */}
@@ -1083,6 +1339,19 @@ function CartPage() {
           </div>
         )
       }
+
+      {/* Map Modal */}
+      {showMap && (
+        <MapModal
+          initialAddress={address}
+          onClose={() => setShowMap(false)}
+          onSelect={(addr, c) => {
+            handleAddress(addr);
+            if (c) setCoords(c);
+            setShowMap(false);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -1180,7 +1449,7 @@ function OrdersPage() {
 // =================== AUTH PAGE ===================
 function AuthPage({ mode }) {
   const { login, setPage } = useApp();
-  const [form, setForm] = useState({ name: '', email: '', password: '', phone: '', company: '' });
+  const [form, setForm] = useState({ name: '', email: '', password: '', phone: '', company: '', district: '' });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -1189,15 +1458,22 @@ function AuthPage({ mode }) {
     if (mode === 'login') {
       await login(form.email, form.password);
     } else {
-      const data = await api.post('/api/auth/register', { ...form, role: 'customer' });
+      if (!form.district) {
+        setError('Iltimos, tumanni tanlang (Faqat Toshkent)');
+        setLoading(false);
+        return;
+      }
+      const addressStr = `Toshkent shahri, ${form.district} tumani`;
+      const data = await api.post('/api/auth/register', { ...form, role: 'customer', address: addressStr });
       if (data.error) { setError(data.error); setLoading(false); return; }
       await login(form.email, form.password);
+      LS.set('kanstovar_address', addressStr);
     }
     setLoading(false);
   };
 
   const inp = (key, placeholder, type = 'text') => (
-    <input value={form[key]} onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))} type={type} placeholder={placeholder} style={{ width: '100%', background: 'var(--surface2)', border: '1px solid var(--border)', color: 'var(--text)', padding: '14px 18px', borderRadius: 14, fontSize: 15, outline: 'none', transition: 'border-color 0.2s' }} onFocus={e => e.target.style.borderColor = 'var(--accent)'} onBlur={e => e.target.style.borderColor = 'var(--border)'} onKeyDown={e => e.key === 'Enter' && submit()} />
+    <input value={form[key]} onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))} type={type} placeholder={placeholder} style={{ width: '100%', background: 'var(--surface2)', border: '1px solid var(--border)', color: 'var(--text)', padding: '14px 18px', borderRadius: 14, fontSize: 15, outline: 'none', transition: 'border-color 0.2s', boxSizing: 'border-box' }} onFocus={e => e.target.style.borderColor = 'var(--accent)'} onBlur={e => e.target.style.borderColor = 'var(--border)'} onKeyDown={e => e.key === 'Enter' && submit()} />
   );
 
   return (
@@ -1214,6 +1490,21 @@ function AuthPage({ mode }) {
           {inp('email', '📧 Email', 'email')}
           {mode === 'register' && inp('phone', '📞 Telefon raqam')}
           {mode === 'register' && inp('company', '🏢 Tashkilot nomi (ixtiyoriy)')}
+          {mode === 'register' && (
+            <div style={{ position: 'relative' }}>
+              <select
+                value={form.district}
+                onChange={e => setForm(f => ({ ...f, district: e.target.value }))}
+                style={{ width: '100%', background: 'var(--surface2)', border: '1px solid var(--border)', color: 'var(--text)', padding: '14px 18px', borderRadius: 14, fontSize: 15, outline: 'none', transition: 'border-color 0.2s', cursor: 'pointer', appearance: 'none', boxSizing: 'border-box' }}
+                onFocus={e => e.target.style.borderColor = 'var(--accent)'}
+                onBlur={e => e.target.style.borderColor = 'var(--border)'}
+              >
+                <option value="">📍 Toshkent shahri tumanini tanlang *</option>
+                {TASHKENT_DISTRICTS.map(d => <option key={d} value={d}>{d}</option>)}
+              </select>
+              <div style={{ position: 'absolute', right: 18, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', color: 'var(--text2)' }}>▼</div>
+            </div>
+          )}
           {inp('password', '🔑 Parol', 'password')}
           <button onClick={submit} disabled={loading} style={{ background: 'linear-gradient(135deg, var(--accent), #9b59b6)', border: 'none', color: 'white', padding: '16px', borderRadius: 14, fontSize: 16, fontWeight: 700, cursor: loading ? 'not-allowed' : 'pointer', marginTop: 4, opacity: loading ? 0.7 : 1, transition: 'all 0.2s' }}>
             {loading ? '⏳ Kutingiz...' : mode === 'login' ? 'Kirish →' : 'Ro\'yxatdan o\'tish →'}

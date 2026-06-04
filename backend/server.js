@@ -3,22 +3,16 @@ import cors from 'cors';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { v4 as uuidv4 } from 'uuid';
+import db from './models/index.js';
+
+const { User, Product, Order, Review, CartItem, sequelize } = db;
 
 const app = express();
-const PORT = 4000;
-const JWT_SECRET = 'kanstovar_secret_2024';
+const PORT = process.env.PORT || 4000;
+const JWT_SECRET = process.env.JWT_SECRET || 'kanstovar_secret_2024';
 
 app.use(cors({ origin: '*' }));
 app.use(express.json({ limit: '10mb' }));
-
-// =================== IN-MEMORY DATABASE ===================
-const db = {
-  users: [],
-  products: [],
-  orders: [],
-  reviews: [],
-  cart: {}
-};
 
 // =================== COMPANY DETAILS ===================
 const COMPANY = {
@@ -39,12 +33,17 @@ const calcDeliveryFee = (totalSum) => {
   return 50000;
 };
 
-// =================== SEED DATA ===================
-const seedData = () => {
+// =================== DB INIT & SEED DATA ===================
+const seedData = async () => {
+  const userCount = await User.count();
+  if (userCount > 0) return; // Already seeded
+
+  console.log("Seeding initial data...");
+
   const seller1Id = uuidv4();
   const seller2Id = uuidv4();
 
-  db.users.push(
+  await User.bulkCreate([
     {
       id: seller1Id,
       name: 'Kanstovar Markazi',
@@ -69,10 +68,10 @@ const seedData = () => {
       joinedAt: '2023-05-10',
       bio: 'Ofis uchun barcha mahsulotlar'
     }
-  );
+  ]);
 
   const custId = uuidv4();
-  db.users.push({
+  await User.create({
     id: custId,
     name: 'Abdulloh Karimov',
     email: 'user@gmail.com',
@@ -191,10 +190,13 @@ const seedData = () => {
     },
   ];
 
-  db.products.push(...products);
+  await Product.bulkCreate(products);
+  console.log("Seed data created.");
 };
 
-seedData();
+sequelize.sync({ alter: true }).then(() => {
+  seedData();
+}).catch(console.error);
 
 // =================== MIDDLEWARE ===================
 const auth = (req, res, next) => {
@@ -218,115 +220,178 @@ const sellerAuth = (req, res, next) => {
 // =================== AUTH ROUTES ===================
 app.post('/api/auth/register', async (req, res) => {
   const { name, email, password, role = 'customer', phone, company } = req.body;
-  if (db.users.find(u => u.email === email)) return res.status(400).json({ error: 'Email band' });
-  const user = {
-    id: uuidv4(),
-    name, email,
-    password: bcrypt.hashSync(password, 8),
-    role,
-    avatar: role === 'seller' ? '🏪' : '👤',
-    joinedAt: new Date().toISOString().split('T')[0],
-    totalSales: 0,
-    rating: 0,
-    phone: phone || '',
-    company: company || ''
-  };
-  db.users.push(user);
-  const { password: _, ...safeUser } = user;
-  const token = jwt.sign({ id: user.id, role: user.role }, JWT_SECRET, { expiresIn: '7d' });
-  res.json({ token, user: safeUser });
+  try {
+    const existing = await User.findOne({ where: { email } });
+    if (existing) return res.status(400).json({ error: 'Email band' });
+    
+    const user = await User.create({
+      id: uuidv4(),
+      name, email,
+      password: bcrypt.hashSync(password, 8),
+      role,
+      avatar: role === 'seller' ? '🏪' : '👤',
+      joinedAt: new Date().toISOString().split('T')[0],
+      phone: phone || '',
+      company: company || ''
+    });
+    
+    const token = jwt.sign({ id: user.id, role: user.role }, JWT_SECRET, { expiresIn: '7d' });
+    const { password: _, ...safeUser } = user.toJSON();
+    res.json({ token, user: safeUser });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
-app.post('/api/auth/login', (req, res) => {
+app.post('/api/auth/login', async (req, res) => {
   const { email, password } = req.body;
-  const user = db.users.find(u => u.email === email);
-  if (!user || !bcrypt.compareSync(password, user.password)) return res.status(400).json({ error: 'Email yoki parol noto\'g\'ri' });
-  const { password: _, ...safeUser } = user;
-  const token = jwt.sign({ id: user.id, role: user.role }, JWT_SECRET, { expiresIn: '7d' });
-  res.json({ token, user: safeUser });
+  try {
+    const user = await User.findOne({ where: { email } });
+    if (!user || !bcrypt.compareSync(password, user.password)) {
+      return res.status(400).json({ error: 'Email yoki parol noto\'g\'ri' });
+    }
+    const token = jwt.sign({ id: user.id, role: user.role }, JWT_SECRET, { expiresIn: '7d' });
+    const { password: _, ...safeUser } = user.toJSON();
+    res.json({ token, user: safeUser });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
-app.get('/api/auth/me', auth, (req, res) => {
-  const user = db.users.find(u => u.id === req.user.id);
-  if (!user) return res.status(404).json({ error: 'Topilmadi' });
-  const { password: _, ...safeUser } = user;
-  res.json(safeUser);
+app.get('/api/auth/me', auth, async (req, res) => {
+  try {
+    const user = await User.findByPk(req.user.id);
+    if (!user) return res.status(404).json({ error: 'Topilmadi' });
+    const { password: _, ...safeUser } = user.toJSON();
+    res.json(safeUser);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
-app.put('/api/auth/me', auth, (req, res) => {
-  const idx = db.users.findIndex(u => u.id === req.user.id);
-  if (idx === -1) return res.status(404).json({ error: 'Topilmadi' });
-  const { password, role, id, ...allowed } = req.body;
-  db.users[idx] = { ...db.users[idx], ...allowed };
-  const { password: _, ...safeUser } = db.users[idx];
-  res.json(safeUser);
+app.put('/api/auth/me', auth, async (req, res) => {
+  try {
+    const user = await User.findByPk(req.user.id);
+    if (!user) return res.status(404).json({ error: 'Topilmadi' });
+    const { password, role, id, ...allowed } = req.body;
+    await user.update(allowed);
+    const { password: _, ...safeUser } = user.toJSON();
+    res.json(safeUser);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // =================== PRODUCT ROUTES ===================
-app.get('/api/products', (req, res) => {
+app.get('/api/products', async (req, res) => {
   const { category, search, sort, minPrice, maxPrice, page = 1, limit = 12 } = req.query;
-  let products = db.products.map(p => {
-    const seller = db.users.find(u => u.id === p.sellerId);
-    return { ...p, sellerName: seller?.name, sellerRating: seller?.rating };
-  });
-  if (category && category !== 'all') products = products.filter(p => p.category === category);
-  if (search) products = products.filter(p => p.name.toLowerCase().includes(search.toLowerCase()) || p.description.toLowerCase().includes(search.toLowerCase()));
-  if (minPrice) products = products.filter(p => p.price >= Number(minPrice));
-  if (maxPrice) products = products.filter(p => p.price <= Number(maxPrice));
-  if (sort === 'price_asc') products.sort((a, b) => a.price - b.price);
-  else if (sort === 'price_desc') products.sort((a, b) => b.price - a.price);
-  else if (sort === 'rating') products.sort((a, b) => b.rating - a.rating);
-  else if (sort === 'sold') products.sort((a, b) => b.sold - a.sold);
-  const total = products.length;
-  const start = (page - 1) * limit;
-  const paginated = products.slice(start, start + Number(limit));
-  res.json({ products: paginated, total, pages: Math.ceil(total / limit) });
+  try {
+    let where = {};
+    if (category && category !== 'all') where.category = category;
+    if (search) {
+      where[sequelize.Sequelize.Op.or] = [
+        { name: { [sequelize.Sequelize.Op.iLike]: `%${search}%` } },
+        { description: { [sequelize.Sequelize.Op.iLike]: `%${search}%` } }
+      ];
+    }
+    if (minPrice) where.price = { ...where.price, [sequelize.Sequelize.Op.gte]: Number(minPrice) };
+    if (maxPrice) where.price = { ...where.price, [sequelize.Sequelize.Op.lte]: Number(maxPrice) };
+
+    let order = [];
+    if (sort === 'price_asc') order = [['price', 'ASC']];
+    else if (sort === 'price_desc') order = [['price', 'DESC']];
+    else if (sort === 'rating') order = [['rating', 'DESC']];
+    else if (sort === 'sold') order = [['sold', 'DESC']];
+    else order = [['createdAt', 'DESC']];
+
+    const offset = (page - 1) * limit;
+
+    const { count, rows } = await Product.findAndCountAll({
+      where,
+      order,
+      limit: Number(limit),
+      offset: Number(offset),
+      include: [{ model: User, as: 'seller', attributes: ['name', 'rating'] }]
+    });
+
+    const products = rows.map(p => {
+      const plain = p.toJSON();
+      return { ...plain, sellerName: plain.seller?.name, sellerRating: plain.seller?.rating };
+    });
+
+    res.json({ products, total: count, pages: Math.ceil(count / limit) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
-app.get('/api/products/:id', (req, res) => {
-  const product = db.products.find(p => p.id === req.params.id);
-  if (!product) return res.status(404).json({ error: 'Mahsulot topilmadi' });
-  const seller = db.users.find(u => u.id === product.sellerId);
-  const reviews = db.reviews.filter(r => r.productId === req.params.id);
-  res.json({ ...product, sellerName: seller?.name, sellerRating: seller?.rating, sellerBio: seller?.bio, reviewsList: reviews });
+app.get('/api/products/:id', async (req, res) => {
+  try {
+    const product = await Product.findByPk(req.params.id, {
+      include: [
+        { model: User, as: 'seller', attributes: ['name', 'rating', 'bio'] },
+        { model: Review, as: 'reviewsList' }
+      ]
+    });
+    if (!product) return res.status(404).json({ error: 'Mahsulot topilmadi' });
+    const plain = product.toJSON();
+    res.json({ ...plain, sellerName: plain.seller?.name, sellerRating: plain.seller?.rating, sellerBio: plain.seller?.bio });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
-app.post('/api/products', sellerAuth, (req, res) => {
-  const product = {
-    id: uuidv4(),
-    sellerId: req.user.id,
-    rating: 0, reviews: 0, sold: 0,
-    minOrder: 1,
-    createdAt: new Date().toISOString(),
-    ...req.body
-  };
-  db.products.push(product);
-  res.status(201).json(product);
+app.post('/api/products', sellerAuth, async (req, res) => {
+  try {
+    const product = await Product.create({
+      ...req.body,
+      id: uuidv4(),
+      sellerId: req.user.id
+    });
+    res.status(201).json(product);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
-app.put('/api/products/:id', sellerAuth, (req, res) => {
-  const idx = db.products.findIndex(p => p.id === req.params.id && p.sellerId === req.user.id);
-  if (idx === -1) return res.status(404).json({ error: 'Topilmadi yoki ruxsat yo\'q' });
-  db.products[idx] = { ...db.products[idx], ...req.body };
-  res.json(db.products[idx]);
+app.put('/api/products/:id', sellerAuth, async (req, res) => {
+  try {
+    const product = await Product.findOne({ where: { id: req.params.id, sellerId: req.user.id } });
+    if (!product) return res.status(404).json({ error: 'Topilmadi yoki ruxsat yo\'q' });
+    await product.update(req.body);
+    res.json(product);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
-app.delete('/api/products/:id', sellerAuth, (req, res) => {
-  const idx = db.products.findIndex(p => p.id === req.params.id && p.sellerId === req.user.id);
-  if (idx === -1) return res.status(404).json({ error: 'Topilmadi yoki ruxsat yo\'q' });
-  db.products.splice(idx, 1);
-  res.json({ success: true });
+app.delete('/api/products/:id', sellerAuth, async (req, res) => {
+  try {
+    const deleted = await Product.destroy({ where: { id: req.params.id, sellerId: req.user.id } });
+    if (!deleted) return res.status(404).json({ error: 'Topilmadi yoki ruxsat yo\'q' });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
-app.get('/api/seller/products', sellerAuth, (req, res) => {
-  const products = db.products.filter(p => p.sellerId === req.user.id);
-  res.json(products);
+app.get('/api/seller/products', sellerAuth, async (req, res) => {
+  try {
+    const products = await Product.findAll({ where: { sellerId: req.user.id } });
+    res.json(products);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // =================== CATEGORIES ===================
-app.get('/api/categories', (req, res) => {
-  const cats = [...new Set(db.products.map(p => p.category))];
-  res.json(cats);
+app.get('/api/categories', async (req, res) => {
+  try {
+    const cats = await Product.findAll({ attributes: ['category'], group: ['category'] });
+    res.json(cats.map(c => c.category).filter(Boolean));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // =================== DELIVERY FEE ===================
@@ -337,200 +402,249 @@ app.get('/api/delivery-fee', (req, res) => {
 });
 
 // =================== CART ROUTES ===================
-app.get('/api/cart', auth, (req, res) => {
-  const cart = db.cart[req.user.id] || [];
-  const enriched = cart.map(item => {
-    const product = db.products.find(p => p.id === item.productId);
-    return { ...item, product };
-  }).filter(i => i.product);
-  res.json(enriched);
+app.get('/api/cart', auth, async (req, res) => {
+  try {
+    const cart = await CartItem.findAll({
+      where: { userId: req.user.id },
+      include: [{ model: Product, as: 'product' }]
+    });
+    res.json(cart);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
-app.post('/api/cart', auth, (req, res) => {
+app.post('/api/cart', auth, async (req, res) => {
   const { productId, quantity = 1 } = req.body;
-  const product = db.products.find(p => p.id === productId);
-  if (!product) return res.status(404).json({ error: 'Mahsulot topilmadi' });
-  const minOrder = product.minOrder || 1;
-  if (!db.cart[req.user.id]) db.cart[req.user.id] = [];
-  const existing = db.cart[req.user.id].find(i => i.productId === productId);
-  if (existing) {
-    existing.quantity += quantity;
-  } else {
-    // Start with at least minOrder quantity
-    db.cart[req.user.id].push({ id: uuidv4(), productId, quantity: Math.max(quantity, minOrder) });
+  try {
+    const product = await Product.findByPk(productId);
+    if (!product) return res.status(404).json({ error: 'Mahsulot topilmadi' });
+    const minOrder = product.minOrder || 1;
+    
+    let item = await CartItem.findOne({ where: { userId: req.user.id, productId } });
+    if (item) {
+      await item.update({ quantity: item.quantity + quantity });
+    } else {
+      await CartItem.create({
+        id: uuidv4(),
+        userId: req.user.id,
+        productId,
+        quantity: Math.max(quantity, minOrder)
+      });
+    }
+    res.json({ success: true, minOrder });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
-  res.json({ success: true, minOrder });
 });
 
-app.put('/api/cart/:itemId', auth, (req, res) => {
+app.put('/api/cart/:itemId', auth, async (req, res) => {
   const { quantity } = req.body;
-  const cart = db.cart[req.user.id] || [];
-  const item = cart.find(i => i.id === req.params.itemId);
-  if (!item) return res.status(404).json({ error: 'Topilmadi' });
-  const product = db.products.find(p => p.id === item.productId);
-  const minOrder = product?.minOrder || 1;
-  if (quantity <= 0) {
-    db.cart[req.user.id] = cart.filter(i => i.id !== req.params.itemId);
-  } else {
-    item.quantity = Math.max(quantity, minOrder);
+  try {
+    const item = await CartItem.findOne({ where: { id: req.params.itemId, userId: req.user.id }, include: ['product'] });
+    if (!item) return res.status(404).json({ error: 'Topilmadi' });
+    const minOrder = item.product?.minOrder || 1;
+    if (quantity <= 0) {
+      await item.destroy();
+    } else {
+      await item.update({ quantity: Math.max(quantity, minOrder) });
+    }
+    res.json({ success: true, minOrder });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
-  res.json({ success: true, minOrder });
 });
 
-app.delete('/api/cart/:itemId', auth, (req, res) => {
-  db.cart[req.user.id] = (db.cart[req.user.id] || []).filter(i => i.id !== req.params.itemId);
-  res.json({ success: true });
+app.delete('/api/cart/:itemId', auth, async (req, res) => {
+  try {
+    await CartItem.destroy({ where: { id: req.params.itemId, userId: req.user.id } });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // =================== ORDER ROUTES ===================
-let contractCounter = 1000;
+app.post('/api/orders', auth, async (req, res) => {
+  try {
+    const cart = await CartItem.findAll({ where: { userId: req.user.id }, include: ['product'] });
+    if (!cart.length) return res.status(400).json({ error: 'Savat bo\'sh' });
 
-app.post('/api/orders', auth, (req, res) => {
-  const cart = db.cart[req.user.id] || [];
-  if (!cart.length) return res.status(400).json({ error: 'Savat bo\'sh' });
+    const { address, coords, paymentMethod = 'payme', phone, buyerName, buyerCompany } = req.body;
 
-  const { address, paymentMethod = 'payme', phone, buyerName, buyerCompany } = req.body;
-
-  const items = cart.map(item => {
-    const product = db.products.find(p => p.id === item.productId);
-    return {
+    const items = cart.map(item => ({
       productId: item.productId,
-      name: product?.name,
-      price: product?.price,
-      image: product?.image,
+      name: item.product?.name,
+      price: item.product?.price,
+      image: item.product?.image,
       quantity: item.quantity,
-      sellerId: product?.sellerId,
-      minOrder: product?.minOrder || 1
-    };
-  });
+      sellerId: item.product?.sellerId,
+      minOrder: item.product?.minOrder || 1
+    }));
 
-  const subtotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
-  const deliveryFee = calcDeliveryFee(subtotal);
-  const total = subtotal + deliveryFee;
+    const subtotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
+    const deliveryFee = calcDeliveryFee(subtotal);
+    const total = subtotal + deliveryFee;
 
-  contractCounter++;
-  const contractNumber = `KNS-${new Date().getFullYear()}-${String(contractCounter).padStart(4, '0')}`;
+    const orderCount = await Order.count();
+    const contractNumber = `KNS-${new Date().getFullYear()}-${String(1000 + orderCount + 1).padStart(4, '0')}`;
 
-  const order = {
-    id: uuidv4(),
-    contractNumber,
-    customerId: req.user.id,
-    buyerName: buyerName || db.users.find(u => u.id === req.user.id)?.name,
-    buyerCompany: buyerCompany || '',
-    buyerPhone: phone || '',
-    items,
-    subtotal,
-    deliveryFee,
-    total,
-    address,
-    paymentMethod,
-    status: paymentMethod === 'transfer' ? 'awaiting_payment' : 'pending',
-    transferReceipt: null,
-    createdAt: new Date().toISOString()
-  };
+    const order = await Order.create({
+      id: uuidv4(),
+      contractNumber,
+      customerId: req.user.id,
+      buyerName: buyerName || (await User.findByPk(req.user.id))?.name,
+      buyerCompany: buyerCompany || '',
+      buyerPhone: phone || '',
+      items,
+      subtotal,
+      deliveryFee,
+      total,
+      address,
+      coords,
+      paymentMethod,
+      status: paymentMethod === 'transfer' ? 'awaiting_payment' : 'pending'
+    });
 
-  db.orders.push(order);
-  db.cart[req.user.id] = [];
+    await CartItem.destroy({ where: { userId: req.user.id } });
 
-  items.forEach(item => {
-    const prod = db.products.find(p => p.id === item.productId);
-    if (prod) {
-      prod.sold += item.quantity;
-      prod.stock = Math.max(0, prod.stock - item.quantity);
+    // Update stock & sold
+    for (const item of items) {
+      const prod = await Product.findByPk(item.productId);
+      if (prod) {
+        await prod.update({
+          sold: prod.sold + item.quantity,
+          stock: Math.max(0, prod.stock - item.quantity)
+        });
+      }
     }
-  });
 
-  res.status(201).json({ ...order, company: COMPANY });
-});
-
-app.get('/api/orders', auth, (req, res) => {
-  let orders;
-  if (req.user.role === 'seller') {
-    orders = db.orders.filter(o => o.items.some(i => i.sellerId === req.user.id));
-    orders = orders.map(o => ({ ...o, items: o.items.filter(i => i.sellerId === req.user.id) }));
-  } else {
-    orders = db.orders.filter(o => o.customerId === req.user.id);
+    res.status(201).json({ ...order.toJSON(), company: COMPANY });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
-  res.json(orders.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)));
 });
 
-app.get('/api/orders/:id', auth, (req, res) => {
-  const order = db.orders.find(o => o.id === req.params.id);
-  if (!order) return res.status(404).json({ error: 'Topilmadi' });
-  res.json({ ...order, company: COMPANY });
+app.get('/api/orders', auth, async (req, res) => {
+  try {
+    let orders;
+    if (req.user.role === 'seller') {
+      const allOrders = await Order.findAll({ order: [['createdAt', 'DESC']] });
+      orders = allOrders.filter(o => o.items.some(i => i.sellerId === req.user.id))
+                        .map(o => {
+                          const plain = o.toJSON();
+                          return { ...plain, items: plain.items.filter(i => i.sellerId === req.user.id) };
+                        });
+    } else {
+      orders = await Order.findAll({ where: { customerId: req.user.id }, order: [['createdAt', 'DESC']] });
+    }
+    res.json(orders);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
-app.put('/api/orders/:id/status', sellerAuth, (req, res) => {
-  const order = db.orders.find(o => o.id === req.params.id);
-  if (!order) return res.status(404).json({ error: 'Topilmadi' });
-  order.status = req.body.status;
-  res.json(order);
+app.get('/api/orders/:id', auth, async (req, res) => {
+  try {
+    const order = await Order.findByPk(req.params.id);
+    if (!order) return res.status(404).json({ error: 'Topilmadi' });
+    res.json({ ...order.toJSON(), company: COMPANY });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
-// Upload transfer receipt (base64 image)
-app.post('/api/orders/:id/receipt', auth, (req, res) => {
-  const order = db.orders.find(o => o.id === req.params.id && o.customerId === req.user.id);
-  if (!order) return res.status(404).json({ error: 'Buyurtma topilmadi' });
-  const { receipt, fileName } = req.body;
-  order.transferReceipt = { data: receipt, fileName, uploadedAt: new Date().toISOString() };
-  order.status = 'awaiting_confirmation';
-  res.json({ success: true, order });
+app.put('/api/orders/:id/status', sellerAuth, async (req, res) => {
+  try {
+    const order = await Order.findByPk(req.params.id);
+    if (!order) return res.status(404).json({ error: 'Topilmadi' });
+    await order.update({ status: req.body.status });
+    res.json(order);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
-// Get company info for contracts
+app.post('/api/orders/:id/receipt', auth, async (req, res) => {
+  try {
+    const order = await Order.findOne({ where: { id: req.params.id, customerId: req.user.id } });
+    if (!order) return res.status(404).json({ error: 'Buyurtma topilmadi' });
+    const { receipt, fileName } = req.body;
+    await order.update({
+      transferReceipt: { data: receipt, fileName, uploadedAt: new Date().toISOString() },
+      status: 'awaiting_confirmation'
+    });
+    res.json({ success: true, order });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.get('/api/company', (req, res) => {
   res.json(COMPANY);
 });
 
 // =================== REVIEW ROUTES ===================
-app.post('/api/products/:id/reviews', auth, (req, res) => {
-  const { rating, comment } = req.body;
-  const user = db.users.find(u => u.id === req.user.id);
-  const review = {
-    id: uuidv4(),
-    productId: req.params.id,
-    userId: req.user.id,
-    userName: user?.name,
-    rating, comment,
-    createdAt: new Date().toISOString()
-  };
-  db.reviews.push(review);
-  const productReviews = db.reviews.filter(r => r.productId === req.params.id);
-  const product = db.products.find(p => p.id === req.params.id);
-  if (product) {
-    product.rating = +(productReviews.reduce((sum, r) => sum + r.rating, 0) / productReviews.length).toFixed(1);
-    product.reviews = productReviews.length;
+app.post('/api/products/:id/reviews', auth, async (req, res) => {
+  try {
+    const { rating, comment } = req.body;
+    const user = await User.findByPk(req.user.id);
+    const review = await Review.create({
+      id: uuidv4(),
+      productId: req.params.id,
+      userId: req.user.id,
+      userName: user?.name,
+      rating, comment
+    });
+    
+    // Update product rating
+    const product = await Product.findByPk(req.params.id);
+    if (product) {
+      const reviews = await Review.findAll({ where: { productId: req.params.id } });
+      const avg = reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length;
+      await product.update({ rating: +avg.toFixed(1), reviews: reviews.length });
+    }
+    res.status(201).json(review);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
-  res.status(201).json(review);
 });
 
 // =================== STATS ROUTES ===================
-app.get('/api/seller/stats', sellerAuth, (req, res) => {
-  const products = db.products.filter(p => p.sellerId === req.user.id);
-  const sellerOrders = db.orders.filter(o => o.items.some(i => i.sellerId === req.user.id));
-  const revenue = sellerOrders.reduce((sum, o) =>
-    sum + o.items.filter(i => i.sellerId === req.user.id).reduce((s, i) => s + i.price * i.quantity, 0), 0);
-  const recentOrders = sellerOrders.slice(-10).map(o => ({
-    date: o.createdAt.split('T')[0],
-    amount: o.items.filter(i => i.sellerId === req.user.id).reduce((s, i) => s + i.price * i.quantity, 0),
-    paymentMethod: o.paymentMethod,
-    contractNumber: o.contractNumber
-  }));
-  const pendingTransfers = sellerOrders.filter(o => o.paymentMethod === 'transfer' && !o.transferReceipt).length;
-  const receiptsReceived = sellerOrders.filter(o => o.paymentMethod === 'transfer' && o.transferReceipt).length;
-  res.json({
-    totalProducts: products.length,
-    totalOrders: sellerOrders.length,
-    totalRevenue: revenue,
-    totalSold: products.reduce((s, p) => s + p.sold, 0),
-    recentOrders,
-    lowStock: products.filter(p => p.stock < 50).length,
-    pendingTransfers,
-    receiptsReceived
-  });
+app.get('/api/seller/stats', sellerAuth, async (req, res) => {
+  try {
+    const products = await Product.findAll({ where: { sellerId: req.user.id } });
+    const allOrders = await Order.findAll();
+    const sellerOrders = allOrders.filter(o => o.items.some(i => i.sellerId === req.user.id));
+    
+    const revenue = sellerOrders.reduce((sum, o) =>
+      sum + o.items.filter(i => i.sellerId === req.user.id).reduce((s, i) => s + i.price * i.quantity, 0), 0);
+    
+    const recentOrders = sellerOrders.slice(-10).map(o => ({
+      date: new Date(o.createdAt).toISOString().split('T')[0],
+      amount: o.items.filter(i => i.sellerId === req.user.id).reduce((s, i) => s + i.price * i.quantity, 0),
+      paymentMethod: o.paymentMethod,
+      contractNumber: o.contractNumber
+    }));
+    
+    const pendingTransfers = sellerOrders.filter(o => o.paymentMethod === 'transfer' && !o.transferReceipt).length;
+    const receiptsReceived = sellerOrders.filter(o => o.paymentMethod === 'transfer' && o.transferReceipt).length;
+    
+    res.json({
+      totalProducts: products.length,
+      totalOrders: sellerOrders.length,
+      totalRevenue: revenue,
+      totalSold: products.reduce((s, p) => s + p.sold, 0),
+      recentOrders,
+      lowStock: products.filter(p => p.stock < 50).length,
+      pendingTransfers,
+      receiptsReceived
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
-// Health check
 app.get('/api/health', (req, res) => res.json({ status: 'ok', timestamp: new Date().toISOString() }));
 
 app.listen(PORT, () => console.log(`✅ Kanstovar Backend http://localhost:${PORT}`));
